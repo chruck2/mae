@@ -40,7 +40,7 @@ export function aggregateCandles(candles: Candle[], bucketSize: number): Candle[
 }
 
 export function analyzeCandles(candles: Candle[], tf: TimeframeKey, ticker: TickerKey = "BTC") {
-  const cfg = TIMEFRAME_MAP[tf], asset = TICKER_MAP[ticker], closes = candles.map((c) => c.close), last = candles.at(-1)!, first = candles[0];
+  const cfg = TIMEFRAME_MAP[tf], asset = TICKER_MAP[ticker], closes = candles.map((c) => c.close), last = candles.at(-1)!;
   const high = Math.max(...candles.map((c) => c.high)), low = Math.min(...candles.map((c) => c.low));
   const fast = Math.min(20, Math.max(2, Math.floor(closes.length / 2))), slow = Math.min(50, closes.length);
   const spread = ((ema(closes, fast).at(-1)! - ema(closes, slow).at(-1)!) / (ema(closes, slow).at(-1)! || 1)) * 100;
@@ -53,18 +53,16 @@ export function analyzeCandles(candles: Candle[], tf: TimeframeKey, ticker: Tick
   const vols = candles.map((c) => c.volume ?? 0);
   const volRatio = vols.some((v) => v > 0) ? vols.at(-1)! / (vols.reduce((a, b) => a + b, 0) / vols.length || 1) : 1;
   const move = ((last.close - closes[Math.max(0, closes.length - 12)]) / (closes[Math.max(0, closes.length - 12)] || 1)) * 100;
-  const dt = new Date(last.time);
-  const sessionScore = dt.getUTCDay() % 6 === 0 ? 45 : dt.getUTCHours() >= 13 && dt.getUTCHours() <= 21 ? 55 : 50;
+
   const signals: Signal[] = [
-    { category: "Trend", name: "EMA Spread", reading: `${spread.toFixed(2)}%`, score: clamp(50 + spread * 8), weight: 0.16 },
-    { category: "Momentum", name: "RSI (14)", reading: r.toFixed(1), score: clamp(r), weight: 0.12 },
-    { category: "Volatility", name: "Bollinger %B", reading: `${(pctB * 100).toFixed(0)}%`, score: clamp(pctB * 100), weight: 0.12 },
-    { category: "Structure", name: "Fibonacci Pos", reading: `${(fibRatio * 100).toFixed(0)}%`, score: clamp(fibRatio * 100), weight: 0.10 },
-    { category: "Execution", name: "TWAP", reading: `${twapDiff.toFixed(2)}%`, score: clamp(50 + twapDiff * 10), weight: 0.10 },
-    { category: "Volume", name: "Volume Ratio", reading: `${volRatio.toFixed(2)}x`, score: last.close >= last.open ? clamp(55 + (volRatio - 1) * 20) : clamp(45 - (volRatio - 1) * 20), weight: 0.10 },
-    { category: "Pattern", name: "Flags / Pennants", reading: move > 6 ? "Bull bias" : move < -6 ? "Bear bias" : "None", score: clamp(50 + move * 1.5), weight: 0.08 },
-    { category: "Pattern", name: "Wedges / H&S / Wave", reading: `${move.toFixed(1)}% move`, score: clamp(50 + move * 1.2), weight: 0.14 },
-    { category: "Time", name: "UTC Session", reading: sessionScore === 55 ? "US" : sessionScore === 45 ? "Weekend" : "Asia/EU", score: sessionScore, weight: 0.06 },
+    { category: "Trend", name: "EMA Spread", reading: `${spread.toFixed(2)}%`, score: clamp(50 + spread * 8), weight: 0.17 },
+    { category: "Momentum", name: "RSI (14)", reading: r.toFixed(1), score: clamp(r), weight: 0.13 },
+    { category: "Volatility", name: "Bollinger %B", reading: `${(pctB * 100).toFixed(0)}%`, score: clamp(pctB * 100), weight: 0.13 },
+    { category: "Structure", name: "Fibonacci Pos", reading: `${(fibRatio * 100).toFixed(0)}%`, score: clamp(fibRatio * 100), weight: 0.11 },
+    { category: "Execution", name: "TWAP", reading: `${twapDiff.toFixed(2)}%`, score: clamp(50 + twapDiff * 10), weight: 0.11 },
+    { category: "Volume", name: "Volume Ratio", reading: `${volRatio.toFixed(2)}x`, score: last.close >= last.open ? clamp(55 + (volRatio - 1) * 20) : clamp(45 - (volRatio - 1) * 20), weight: 0.11 },
+    { category: "Pattern", name: "Flags / Pennants", reading: move > 6 ? "Bull bias" : move < -6 ? "Bear bias" : "None", score: clamp(50 + move * 1.5), weight: 0.09 },
+    { category: "Pattern", name: "Wedges / H&S / Wave", reading: `${move.toFixed(1)}% move`, score: clamp(50 + move * 1.2), weight: 0.15 },
   ];
   const wSum = signals.reduce((s, x) => s + x.weight, 0);
   const score = clamp(signals.reduce((s, x) => s + x.score * (x.weight / wSum), 0));

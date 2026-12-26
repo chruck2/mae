@@ -25,7 +25,7 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-neutral-950 text-neutral-100 p-8 max-w-3xl mx-auto">
       <h1 className="text-3xl font-semibold">MAE - Market Analysis Engine</h1>
-      <p className="text-neutral-400 mt-2">BTC and SOL via Coinbase Exchange candles. Scores indicators, volume, time context, and patterns from 0 (bearish) to 100 (bullish).</p>
+      <p className="text-neutral-400 mt-2">BTC and SOL via Coinbase Exchange candles. Scores indicators, volume, and patterns from 0 (bearish) to 100 (bullish).</p>
       <div className="mt-6 flex flex-wrap gap-3 items-center">
         <select aria-label="Ticker" value={ticker} onChange={(e) => setTicker(e.target.value as Ticker)} className="px-3 py-1.5 rounded border border-neutral-700 bg-neutral-900 text-neutral-100">
           <option value="BTC">BTC</option><option value="SOL">SOL</option>
@@ -43,7 +43,7 @@ export default function Home() {
           </div>
           <table className="w-full text-sm border border-neutral-800 rounded-xl overflow-hidden">
             <thead className="bg-neutral-900 text-neutral-400 text-left">
-              <tr><th className="p-3 font-medium">Category</th><th className="p-3 font-medium">Signal</th><th className="p-3 font-medium">Reading</th><th className="p-3 font-medium text-right">Score</th></tr>
+              <tr><th className="p-3 font-medium">Category</th><th className="p-3 font-medium">Signal</th><th className="p-3 font-medium">Current Value</th><th className="p-3 font-medium text-right">Score</th></tr>
             </thead>
             <tbody>{data.signals.map((s) => (<tr key={s.name} className="border-t border-neutral-800"><td className="p-3 text-neutral-400">{s.category}</td><td className="p-3 font-medium">{s.name}</td><td className="p-3">{s.reading}</td><td className="p-3 text-right font-mono">{s.score}</td></tr>))}</tbody>
           </table>
