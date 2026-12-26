@@ -1,15 +1,21 @@
 $ErrorActionPreference = "Stop"
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 
-New-Item -ItemType Directory -Force -Path "src\lib", "src\app\api\analyze" | Out-Null
-
 $engine = @'
 export type TimeframeKey = "30m" | "4h" | "4d";
-export const TIMEFRAME_MAP: Record<TimeframeKey, { days: number; label: string; note: string }> = {
-  "30m": { days: 1, label: "30m", note: "1d window • 30m candles" },
-  "4h": { days: 30, label: "4H", note: "30d window • 4h candles" },
-  "4d": { days: 180, label: "4D", note: "180d window • 4d candles" },
+export type TickerKey = "BTC" | "SOL";
+
+export const TICKER_MAP: Record<TickerKey, { id: string; symbol: string }> = {
+  BTC: { id: "bitcoin", symbol: "BTC-USD" },
+  SOL: { id: "solana", symbol: "SOL-USD" },
 };
+
+export const TIMEFRAME_MAP: Record<TimeframeKey, { days: number; label: string; note: string }> = {
+  "30m": { days: 1, label: "30m", note: "1d window | 30m candles" },
+  "4h": { days: 30, label: "4H", note: "30d window | 4h candles" },
+  "4d": { days: 180, label: "4D", note: "180d window | 4d candles" },
+};
+
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume?: number };
 export type Signal = { category: string; name: string; reading: string; score: number; weight: number };
 
@@ -26,8 +32,9 @@ const rsi = (closes: number[], p = 14) => {
   return l === 0 ? 100 : 100 - 100 / (1 + g / p / (l / p));
 };
 
-export function analyzeCandles(candles: Candle[], tf: TimeframeKey) {
+export function analyzeCandles(candles: Candle[], tf: TimeframeKey, ticker: TickerKey = "BTC") {
   const cfg = TIMEFRAME_MAP[tf];
+  const asset = TICKER_MAP[ticker];
   const closes = candles.map((c) => c.close);
   const last = candles.at(-1)!, first = candles[0];
   const high = Math.max(...candles.map((c) => c.high)), low = Math.min(...candles.map((c) => c.low));
@@ -67,15 +74,19 @@ export function analyzeCandles(candles: Candle[], tf: TimeframeKey) {
   const wSum = signals.reduce((s, x) => s + x.weight, 0);
   const score = clamp(signals.reduce((s, x) => s + x.score * (x.weight / wSum), 0));
   const verdict = score >= 60 ? "Bullish" : score <= 40 ? "Bearish" : "Neutral";
-  return { ticker: "BTC-USD", timeframe: cfg.label, note: cfg.note, price: last.close, score, verdict, signals };
+  return { ticker: asset.symbol, timeframe: cfg.label, note: cfg.note, price: last.close, score, verdict, signals };
 }
 '@
 
 $route = @'
 import { NextRequest, NextResponse } from "next/server";
-import { analyzeCandles, Candle, TIMEFRAME_MAP, TimeframeKey } from "@/lib/mae-engine";
+import { analyzeCandles, Candle, TICKER_MAP, TickerKey, TIMEFRAME_MAP, TimeframeKey } from "@/lib/mae-engine";
 
 export async function GET(req: NextRequest) {
+  const rawTicker = (req.nextUrl.searchParams.get("ticker") || "BTC").toUpperCase() as TickerKey;
+  const ticker: TickerKey = TICKER_MAP[rawTicker] ? rawTicker : "BTC";
+  const asset = TICKER_MAP[ticker];
+
   const key = (req.nextUrl.searchParams.get("timeframe") || "4h") as TimeframeKey;
   const tf = TIMEFRAME_MAP[key] ? key : "4h";
   const cfg = TIMEFRAME_MAP[tf];
@@ -83,8 +94,8 @@ export async function GET(req: NextRequest) {
 
   try {
     const [ohlcRes, chartRes] = await Promise.all([
-      fetch(`https://api.coingecko.com/api/v3/coins/bitcoin/ohlc?vs_currency=usd&days=${cfg.days}`, { headers, next: { revalidate: 300 } }),
-      fetch(`https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=${cfg.days}`, { headers, next: { revalidate: 300 } }),
+      fetch(`https://api.coingecko.com/api/v3/coins/${asset.id}/ohlc?vs_currency=usd&days=${cfg.days}`, { headers, next: { revalidate: 300 } }),
+      fetch(`https://api.coingecko.com/api/v3/coins/${asset.id}/market_chart?vs_currency=usd&days=${cfg.days}`, { headers, next: { revalidate: 300 } }),
     ]);
     if (!ohlcRes.ok) return NextResponse.json({ error: `CoinGecko ${ohlcRes.status}` }, { status: 502 });
     const raw: [number, number, number, number, number][] = await ohlcRes.json();
@@ -94,7 +105,7 @@ export async function GET(req: NextRequest) {
       const nearest = vols.reduce((best, cur) => (Math.abs(cur[0] - time) < Math.abs(best[0] - time) ? cur : best), [0, 0]);
       return { time, open, high, low, close, volume: nearest[1] };
     });
-    return NextResponse.json(analyzeCandles(candles, tf));
+    return NextResponse.json(analyzeCandles(candles, tf, ticker));
   } catch {
     return NextResponse.json({ error: "Fetch failed" }, { status: 500 });
   }
@@ -105,27 +116,39 @@ $page = @'
 "use client";
 import { useState } from "react";
 
+type Ticker = "BTC" | "SOL";
 type Signal = { category: string; name: string; reading: string; score: number; weight: number };
 type Result = { ticker: string; timeframe: string; note: string; price: number; score: number; verdict: string; signals: Signal[] };
 
 export default function Home() {
+  const [ticker, setTicker] = useState<Ticker>("BTC");
   const [tf, setTf] = useState<"30m" | "4h" | "4d">("4h");
   const [data, setData] = useState<Result | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function run() {
     setLoading(true);
-    const r = await fetch(`/api/analyze?timeframe=${tf}`);
+    const r = await fetch(`/api/analyze?ticker=${ticker}&timeframe=${tf}`);
     setData(await r.json());
     setLoading(false);
   }
 
   return (
     <main className="min-h-screen bg-neutral-950 text-neutral-100 p-8 max-w-3xl mx-auto">
-      <h1 className="text-3xl font-semibold">MAE — Market Analysis Engine</h1>
-      <p className="text-neutral-400 mt-2">BTC-USD only. Scores indicators, volume, time context, and patterns from 0 (bearish) to 100 (bullish).</p>
+      <h1 className="text-3xl font-semibold">MAE - Market Analysis Engine</h1>
+      <p className="text-neutral-400 mt-2">BTC and SOL. Scores indicators, volume, time context, and patterns from 0 (bearish) to 100 (bullish).</p>
 
-      <div className="mt-6 flex gap-3 items-center">
+      <div className="mt-6 flex flex-wrap gap-3 items-center">
+        <select
+          aria-label="Ticker"
+          value={ticker}
+          onChange={(e) => setTicker(e.target.value as Ticker)}
+          className="px-3 py-1.5 rounded border border-neutral-700 bg-neutral-900 text-neutral-100"
+        >
+          <option value="BTC">BTC</option>
+          <option value="SOL">SOL</option>
+        </select>
+
         {(["30m", "4h", "4d"] as const).map((k) => (
           <button key={k} onClick={() => setTf(k)} className={`px-3 py-1.5 rounded border ${tf === k ? "bg-white text-black" : "border-neutral-700"}`}>{k}</button>
         ))}
@@ -136,10 +159,18 @@ export default function Home() {
         <div className="mt-8 space-y-6">
           <div className="rounded-xl border border-neutral-800 p-6">
             <div className="text-5xl font-bold">{data.score} <span className="text-lg text-neutral-500">/ 100</span></div>
-            <div className="text-sm text-neutral-300 mt-1">{data.verdict} • BTC ${Math.round(data.price).toLocaleString()} • {data.note}</div>
+            <div className="text-sm text-neutral-300 mt-1">{data.ticker} | {data.verdict} | ${data.price.toLocaleString(undefined, { maximumFractionDigits: 2 })} | {data.note}</div>
             <div className="mt-4 h-2.5 bg-neutral-800 rounded overflow-hidden"><div className="h-full bg-emerald-500" style={{ width: `${data.score}%` }} /></div>
           </div>
           <table className="w-full text-sm border border-neutral-800 rounded-xl overflow-hidden">
+            <thead className="bg-neutral-900 text-neutral-400 text-left">
+              <tr>
+                <th className="p-3 font-medium">Category</th>
+                <th className="p-3 font-medium">Signal</th>
+                <th className="p-3 font-medium">Reading</th>
+                <th className="p-3 font-medium text-right">Score</th>
+              </tr>
+            </thead>
             <tbody>
               {data.signals.map((s) => (
                 <tr key={s.name} className="border-t border-neutral-800">
@@ -163,4 +194,7 @@ export default function Home() {
 [IO.File]::WriteAllText((Join-Path $PWD "src\app\page.tsx"), $page, $utf8)
 
 npx next typegen; npx tsc --noEmit; npm run build
-git add .; git commit -m "feat: simplified MAE engine and UI"; git push
+git add .; git commit -m "feat: add BTC/SOL dropdown and MAE table column headers"; git push
+'@
+
+[IO.File]::WriteAllText((Join-Path $PWD "update-mae.ps1"), $script, $utf8)
