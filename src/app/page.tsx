@@ -18,7 +18,7 @@ export default function Home() {
 
   return (
     <main className="min-h-screen bg-neutral-950 text-neutral-100 p-8 max-w-3xl mx-auto">
-      <h1 className="text-3xl font-semibold">MAE â€” Market Analysis Engine</h1>
+      <h1 className="text-3xl font-semibold">MAE - Market Analysis Engine</h1>
       <p className="text-neutral-400 mt-2">BTC-USD only. Scores indicators, volume, time context, and patterns from 0 (bearish) to 100 (bullish).</p>
 
       <div className="mt-6 flex gap-3 items-center">
