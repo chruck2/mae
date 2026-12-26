@@ -1,4 +1,4 @@
-export type TimeframeKey = "5m" | "15m" | "1h" | "30m" | "4h" | "4d";
+export type TimeframeKey = "5m" | "15m" | "1h" | "4h" | "4d";
 export type TickerKey = "BTC" | "SOL";
 
 export const TICKER_MAP: Record<TickerKey, { productId: string; symbol: string }> = {
@@ -10,7 +10,6 @@ export const TIMEFRAME_MAP: Record<TimeframeKey, { granularity: number; bucketSi
   "5m": { granularity: 300, bucketSize: 1, label: "5m", note: "Coinbase 5m candles" },
   "15m": { granularity: 900, bucketSize: 1, label: "15m", note: "Coinbase 15m candles" },
   "1h": { granularity: 3600, bucketSize: 1, label: "1H", note: "Coinbase 1h candles" },
-  "30m": { granularity: 900, bucketSize: 2, label: "30m", note: "Coinbase 30m (2x 15m)" },
   "4h": { granularity: 3600, bucketSize: 4, label: "4H", note: "Coinbase 4H (4x 1h)" },
   "4d": { granularity: 86400, bucketSize: 4, label: "4D", note: "Coinbase 4D (4x 1d)" },
 };
