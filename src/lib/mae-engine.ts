@@ -1,12 +1,44 @@
-export type TimeframeKey = "30m" | "4h" | "4d";
+export type TimeframeKey = "5m" | "15m" | "1h" | "30m" | "4h" | "4d";
 export type TickerKey = "BTC" | "SOL";
-export const TICKER_MAP: Record<TickerKey, { id: string; symbol: string }> = { BTC: { id: "bitcoin", symbol: "BTC-USD" }, SOL: { id: "solana", symbol: "SOL-USD" } };
-export const TIMEFRAME_MAP: Record<TimeframeKey, { days: number; label: string; note: string }> = { "30m": { days: 1, label: "30m", note: "1d window | 30m candles" }, "4h": { days: 30, label: "4H", note: "30d window | 4h candles" }, "4d": { days: 180, label: "4D", note: "180d window | 4d candles" } };
+
+export const TICKER_MAP: Record<TickerKey, { productId: string; symbol: string }> = {
+  BTC: { productId: "BTC-USD", symbol: "BTC-USD" },
+  SOL: { productId: "SOL-USD", symbol: "SOL-USD" },
+};
+
+export const TIMEFRAME_MAP: Record<TimeframeKey, { granularity: number; bucketSize: number; label: string; note: string }> = {
+  "5m": { granularity: 300, bucketSize: 1, label: "5m", note: "Coinbase 5m candles" },
+  "15m": { granularity: 900, bucketSize: 1, label: "15m", note: "Coinbase 15m candles" },
+  "1h": { granularity: 3600, bucketSize: 1, label: "1H", note: "Coinbase 1h candles" },
+  "30m": { granularity: 900, bucketSize: 2, label: "30m", note: "Coinbase 30m (2x 15m)" },
+  "4h": { granularity: 3600, bucketSize: 4, label: "4H", note: "Coinbase 4H (4x 1h)" },
+  "4d": { granularity: 86400, bucketSize: 4, label: "4D", note: "Coinbase 4D (4x 1d)" },
+};
+
 export type Candle = { time: number; open: number; high: number; low: number; close: number; volume?: number };
 export type Signal = { category: string; name: string; reading: string; score: number; weight: number };
+
 const clamp = (v: number) => Math.max(0, Math.min(100, Math.round(v)));
 const ema = (vals: number[], p: number) => { const k = 2 / (p + 1), out = [vals[0]]; for (let i = 1; i < vals.length; i++) out.push(vals[i] * k + out[i - 1] * (1 - k)); return out; };
 const rsi = (closes: number[], p = 14) => { if (closes.length <= p) return 50; let g = 0, l = 0; for (let i = closes.length - p; i < closes.length; i++) { const d = closes[i] - closes[i - 1]; d >= 0 ? (g += d) : (l -= d); } return l === 0 ? 100 : 100 - 100 / (1 + g / p / (l / p)); };
+
+export function aggregateCandles(candles: Candle[], bucketSize: number): Candle[] {
+  if (bucketSize <= 1) return candles;
+  const out: Candle[] = [];
+  for (let i = 0; i + bucketSize <= candles.length; i += bucketSize) {
+    const chunk = candles.slice(i, i + bucketSize);
+    out.push({
+      time: chunk[0].time,
+      open: chunk[0].open,
+      high: Math.max(...chunk.map((c) => c.high)),
+      low: Math.min(...chunk.map((c) => c.low)),
+      close: chunk.at(-1)!.close,
+      volume: chunk.reduce((a, c) => a + (c.volume ?? 0), 0),
+    });
+  }
+  return out;
+}
+
 export function analyzeCandles(candles: Candle[], tf: TimeframeKey, ticker: TickerKey = "BTC") {
   const cfg = TIMEFRAME_MAP[tf], asset = TICKER_MAP[ticker], closes = candles.map((c) => c.close), last = candles.at(-1)!, first = candles[0];
   const high = Math.max(...candles.map((c) => c.high)), low = Math.min(...candles.map((c) => c.low));
